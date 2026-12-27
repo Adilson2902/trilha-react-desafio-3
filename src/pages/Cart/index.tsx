@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   MdDelete,
   MdAddCircleOutline,
@@ -20,6 +20,7 @@ interface Product {
 const Cart = (): JSX.Element => {
   const { cart, removeProduct, updateProductAmount } = useCart();
 
+  const [review, setReview] = useState(false);
   const cartFormatted = cart.map((product: Product) => ({
      ...product,
      priceFormatted: formatPrice(product.price),
@@ -44,16 +45,25 @@ const Cart = (): JSX.Element => {
     removeProduct(productId);
   }
 
+  if (cart.length === 0) return (
+    <Container>
+      <h1>Seu carrinho está vazio</h1>
+      <p>Escolha um modelo na loja para começar.</p>
+      <a href="/">Ver produtos</a>
+    </Container>
+  );
+
   return (
     <Container>
+      <h1>Meu carrinho</h1>
       <ProductTable>
         <thead>
           <tr>
-            <th aria-label="product image" />
+            <th aria-label="Imagem do produto" />
             <th>PRODUTO</th>
             <th>QTD</th>
             <th>SUBTOTAL</th>
-            <th aria-label="delete icon" />
+            <th aria-label="Remoção" />
           </tr>
         </thead>
         <tbody>
@@ -72,7 +82,7 @@ const Cart = (): JSX.Element => {
                 <div>
                   <button
                     type="button"
-                    data-testid="decrement-product"
+                    aria-label={`Diminuir ${product.title}`} data-testid="decrement-product"
                   disabled={product.amount <= 1}
                   onClick={() => handleProductDecrement(product)}
                   >
@@ -80,13 +90,13 @@ const Cart = (): JSX.Element => {
                   </button>
                   <input
                     type="text"
-                    data-testid="product-amount"
+                    aria-label={`Quantidade de ${product.title}`} data-testid="product-amount"
                     readOnly
                     value={product.amount}
                   />
                   <button
                     type="button"
-                    data-testid="increment-product"
+                    aria-label={`Aumentar ${product.title}`} data-testid="increment-product"
                     onClick={() => handleProductIncrement(product)}
                   >
                     <MdAddCircleOutline size={20} />
@@ -99,7 +109,7 @@ const Cart = (): JSX.Element => {
               <td>
                 <button
                   type="button"
-                  data-testid="remove-product"
+                  aria-label={`Remover ${product.title}`} data-testid="remove-product"
                   onClick={() => handleRemoveProduct(product.id)}
                 >
                   <MdDelete size={20} />
@@ -112,13 +122,23 @@ const Cart = (): JSX.Element => {
       </ProductTable>
 
       <footer>
-        <button type="button">Finalizar pedido</button>
+        <button type="button" aria-expanded={review} onClick={() => setReview(open => !open)}>
+          {review ? 'Fechar resumo' : 'Revisar pedido'}
+        </button>
 
-        <Total>
+        <Total aria-live="polite">
           <span>TOTAL</span>
           <strong>{total}</strong>
         </Total>
       </footer>
+      {review && <section className="review">
+        <h2>Resumo do pedido</h2>
+        {cartFormatted.map(item => (
+          <p key={item.id}>{item.amount} × {item.title} · {item.subTotal}</p>
+        ))}
+        <p>Loja de demonstração. Nenhuma compra será registrada.</p>
+        <a href="/">Continuar comprando</a>
+      </section>}
     </Container>
   );
 };

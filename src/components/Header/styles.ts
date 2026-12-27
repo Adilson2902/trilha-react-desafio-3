@@ -5,7 +5,10 @@ export const Container = styled.header`
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin: 50px 0;
+  margin: 32px 0;
+  gap: 16px;
+  flex-wrap: wrap;
+  img { max-width: 100%; }
 
   a {
     transition: opacity 0.2s;

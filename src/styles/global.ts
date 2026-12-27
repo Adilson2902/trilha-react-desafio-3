@@ -7,9 +7,11 @@ export default createGlobalStyle`
   * {
     margin: 0;
     padding: 0;
-    outline: 0;
+
     box-sizing: border-box;
   }
+
+  :focus-visible { outline: 3px solid #bd7d05; outline-offset: 3px; }
 
   body {
     background: #191920 url(${background}) no-repeat center top;

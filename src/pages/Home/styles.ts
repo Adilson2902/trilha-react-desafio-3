@@ -3,7 +3,7 @@ import { darken } from 'polished';
 
 export const ProductList = styled.ul`
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   grid-gap: 20px;
   list-style: none;
 
@@ -15,6 +15,7 @@ export const ProductList = styled.ul`
     padding: 20px;
 
     img {
+      max-width: 100%;
       align-self: center;
       max-width: 250px;
     }
