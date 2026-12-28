@@ -1,7 +1,11 @@
 // In-memory comparison tool. Only an explicit export moves data out of this page.
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || !window.customElements || !window.HTMLDialogElement)
+  if (
+    typeof window === 'undefined' ||
+    !window.customElements ||
+    !window.HTMLDialogElement
+  )
     return;
 
   const slug = 'rateio-carrinho';
@@ -24,7 +28,7 @@
   ];
   function analyze([price, pairs, freight, discount, parts, limit]) {
     const gross = Math.round(price * 100),
-      saving = Math.round((gross * discount) / 100),
+      saving = Math.round((gross * Math.round(discount * 10)) / 1000),
       total = gross - saving + Math.round(100 * freight),
       base = Math.floor(total / parts),
       extra = total % parts;
@@ -34,13 +38,17 @@
       'Média por par': real(total / 100 / pairs),
       'Peso do frete': total ? num((freight * 10000) / total) + '%' : 'Sem custo',
       'Parcelas regulares': parts - extra + ' × ' + real(base / 100),
-      'Parcelas com centavo extra': extra ? extra + ' × ' + real((base + 1) / 100) : 'Nenhuma',
+      'Parcelas com centavo extra': extra
+        ? extra + ' × ' + real((base + 1) / 100)
+        : 'Nenhuma',
       'Margem na maior parcela': real(limit - Math.ceil(total / parts) / 100),
       'Parcelas mínimas pelo limite': limit
         ? Math.max(1, Math.ceil(total / Math.round(limit * 100)))
         : total
           ? 'Sem limite disponível'
           : 1,
+      'Produtos após desconto': real((gross - saving) / 100),
+      'Maior parcela prevista': real(Math.ceil(total / parts) / 100),
     };
   }
   function contextAction(parent, apply, say) {
@@ -53,7 +61,9 @@
       const sum = rows.reduce(
         (n, row) =>
           n +
-          Number(row.querySelector('td:nth-child(4) strong').textContent.replace(/\D/g, '')),
+          Number(
+            row.querySelector('td:nth-child(4) strong').textContent.replace(/\D/g, ''),
+          ),
         0,
       );
       const pairs = rows.reduce(
@@ -76,7 +86,7 @@
     const total = Math.round(minutes),
       h = Math.floor(total / 60),
       m = total % 60;
-    return (h ? h + ' h ' : '') + (m || !h ? m + ' min' : '');
+    return [h ? h + ' h' : '', m || !h ? m + ' min' : ''].filter(Boolean).join(' ');
   }
   function time(minutes) {
     const total = Math.round(minutes),
@@ -138,6 +148,22 @@ details .row {margin-top:10px}
 .archive p {white-space:pre-wrap}
 [role=status] {font-weight:650;color:var(--accent)}
 [role=alert]{color:#9b1938}
+.head button {flex:none;white-space:nowrap}
+.explore {background:#fff;border:1px solid #c7d4e6;padding:10px 16px;border-radius:14px}
+.explore summary{color:var(--accent)}
+.explore .settings {display:grid;gap:12px;padding:10px 0}
+.explore .row {margin-top:0}
+.explore th:first-child{width:35%}
+.explore th:last-child{width:29%}
+.explore button {padding:7px 9px}
+.explore .row[role=group] button{font-variant-numeric:tabular-nums}
+.explore select {text-overflow:ellipsis}
+@media(min-width:761px){
+  .explore .settings{grid-template-columns:4fr 5fr;align-items:start;column-gap:30px;grid-template-rows:auto auto auto auto auto 1fr}
+  .explore .settings > :not(table){grid-column:1}
+  .explore table{grid-column:2;grid-row:1/7}
+}
+@media(max-width:425px){.explore{padding:8px 10px}.explore td button{padding:7px 4px;width:100%}}
 @media(max-width:760px){.cols{grid-template-columns:1fr}.card{padding:12px}th,td{font-size:13px;padding:9px 4px}}
 @media(max-width:425px){.fields{grid-template-columns:1fr}.row button{flex-grow:1}}
 `;
@@ -162,11 +188,11 @@ details .row {margin-top:10px}
       .replace(/[\u0300-\u036f]/g, '')
       .trim();
   }
-  function download(data, extension, mime) {
+  function download(data, extension, mime, suffix = '') {
     const a = document.createElement('a');
     const url = URL.createObjectURL(new Blob([data], { type: mime + ';charset=utf-8' }));
     a.href = url;
-    a.download = slug + '.' + extension;
+    a.download = slug + suffix + '.' + extension;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
@@ -191,6 +217,32 @@ details .row {margin-top:10px}
     if (kind === 'time') return time(v);
     return num(v, 3);
   }
+  // Work in legal step counts, including fractional inputs. Keep the current
+  // value in the sample and move the range inward at either endpoint.
+  function candidates(index, current, spread) {
+    const [, kind, limit, step = 1] = fields[index];
+    if (Array.isArray(kind)) return kind.map((_, i) => i);
+    const clock = kind === 'time';
+    const min = clock ? 0 : kind;
+    const max = clock ? 1439 : limit;
+    const count = Math.round((max - min) / step);
+    const center = Math.round((current - min) / step);
+    const gap = clock
+      ? [1, 15, 60][spread]
+      : Math.max(1, Math.round((Math.abs(current) * [0, 0.1, 0.25][spread]) / step));
+    const start = Math.max(
+      0,
+      Math.min(2, Math.floor(center / gap)),
+      Math.min(4, 4 - Math.floor((count - center) / gap)),
+    );
+    const points = [];
+    for (let n = -start; n <= 4 - start; n++) {
+      const tick = center + n * gap;
+      if (tick >= 0 && tick <= count) points.push(Number((min + step * tick).toFixed(6)));
+    }
+    return points;
+  }
+
   function report() {
     return [
       [title, ...plans.map((p) => p.name)],
@@ -328,6 +380,139 @@ details .row {margin-top:10px}
     );
     const live = node(results, 'p');
     live.setAttribute('role', 'status');
+    const explore = node(wrap, 'details', undefined, 'explore');
+    cols.before(explore);
+    const caption = node(explore, 'summary');
+    const options = node(explore, 'div', undefined, 'settings');
+    const guidance = node(
+      options,
+      'p',
+      'Experimente números de parcelas e compare o espaço restante no limite.',
+    );
+    const axis = node(
+      node(options, 'label', t('Variar somente', 'Change only')),
+      'select',
+    );
+    fields.forEach(([label], i) => (node(axis, 'option', label).value = String(i)));
+    axis.selectedIndex = 4;
+    const metric = node(
+      node(options, 'label', t('Ver o efeito em', 'See the effect on')),
+      'select',
+    );
+    Object.keys(analyze(plans[active].values)).forEach((label) =>
+      node(metric, 'option', label),
+    );
+    metric.value = 'Margem na maior parcela';
+    const scale = node(options, 'div', undefined, 'row');
+    scale.setAttribute('role', 'group');
+    scale.setAttribute(
+      'aria-label',
+      t('Intervalo entre valores', 'Spacing between values'),
+    );
+    let spread = 1;
+    let previous = null;
+    const ranges = [0, 1, 2].map((i) =>
+      button(scale, '', () => {
+        spread = i;
+        preview();
+      }),
+    );
+    const matrix = node(options, 'table');
+    const flat = node(
+      options,
+      'small',
+      t('O resultado não muda nesta faixa.', 'The result stays the same in this range.'),
+    );
+    const foot = node(options, 'div', undefined, 'row');
+    const undoChange = button(foot, t('Desfazer escolha', 'Undo choice'), () => {
+      const { index, value } = previous;
+      controls[index].value =
+        controls[index].type === 'time' ? time(value) : String(value);
+      update();
+      axis.focus();
+      say(t('Valor anterior restaurado.', 'Previous value restored.'));
+    });
+    button(foot, t('Baixar variações', 'Export variations'), () => {
+      const lines = [
+        [title, 'AB'[active], plans[active].name],
+        [fields[axis.selectedIndex][0], metric.value, t('Atual', 'Current')],
+        ...scenarios().map(({ label, output, current }) => [
+          label,
+          output,
+          current ? t('Sim', 'Yes') : '',
+        ]),
+      ];
+      download(
+        '\uFEFF' + lines.map((line) => line.map(csv).join(';')).join('\r\n'),
+        'csv',
+        'text/csv',
+        '-' + t('variacoes', 'variations'),
+      );
+    });
+    axis.onchange = metric.onchange = explore.ontoggle = preview;
+    function scenarios() {
+      const values = plans[active].values;
+      const index = axis.selectedIndex;
+      return candidates(index, values[index], spread).map((value) => {
+        const next = values.slice();
+        next[index] = value;
+        return {
+          value,
+          label: display(index, value),
+          output: analyze(next)[metric.value],
+          current: value === values[index],
+        };
+      });
+    }
+    function preview() {
+      caption.textContent =
+        t('Testar variações de ', 'Explore variations for ') + 'AB'[active];
+      if (!explore.open || explore.hidden) return;
+      const index = axis.selectedIndex;
+      const [field, kind] = fields[index];
+      guidance.hidden = index !== 4 || metric.value !== 'Margem na maior parcela';
+      scale.hidden = Array.isArray(kind);
+      ranges.forEach((control, i) => {
+        control.textContent = (
+          kind === 'time'
+            ? ['1 min', '15 min', '60 min']
+            : [t('Passo mínimo', 'Smallest step'), '≈10%', '≈25%']
+        )[i];
+        control.setAttribute('aria-pressed', String(i === spread));
+      });
+      matrix.replaceChildren();
+      matrix.setAttribute('aria-label', caption.textContent);
+      const row = node(node(matrix, 'thead'), 'tr');
+      [field, metric.value, t('Escolha', 'Choice')].forEach(
+        (label) => (node(row, 'th', label).scope = 'col'),
+      );
+      const body = node(matrix, 'tbody');
+      const variants = scenarios();
+      flat.hidden = variants.some((row) => row.output !== variants[0].output);
+      variants.forEach(({ value, label, output, current }) => {
+        const tr = node(body, 'tr', undefined, current ? 'different' : '');
+        node(tr, 'th', label).scope = 'row';
+        node(tr, 'td', output, current ? 'active' : '');
+        const cell = node(tr, 'td');
+        if (current) cell.textContent = t('Atual', 'Current');
+        else {
+          const choose = button(cell, t('Usar', 'Apply'), () => {
+            const old = plans[active].values[index];
+            controls[index].value = kind === 'time' ? time(value) : String(value);
+            update();
+            previous = { index, value: old };
+            undoChange.hidden = false;
+            undoChange.focus();
+            say(field + ' · ' + label + ' · ' + metric.value + ' · ' + output);
+          });
+          choose.setAttribute(
+            'aria-label',
+            choose.textContent + ' ' + field + ' · ' + label,
+          );
+        }
+      });
+      undoChange.hidden = !previous;
+    }
     const archive = node(wrap, 'details', undefined, 'card');
     const count = node(archive, 'summary');
     node(
@@ -364,7 +549,8 @@ details .row {margin-top:10px}
       live.textContent = message;
     }
     function search() {
-      count.textContent = t('Opções guardadas', 'Saved options') + ' (' + saved.length + ')';
+      count.textContent =
+        t('Opções guardadas', 'Saved options') + ' (' + saved.length + ')';
       favorites.setAttribute('aria-pressed', String(onlyStars));
       undo.hidden = !deleted;
       list.replaceChildren();
@@ -445,6 +631,8 @@ details .row {margin-top:10px}
         : '';
       for (const control of [duplicate, save, copy, exportCSV])
         control.disabled = Boolean(invalid);
+      previous = null;
+      explore.hidden = Boolean(invalid);
       results.hidden = Boolean(invalid);
       if (invalid) return;
       plans[active].values = controls.map((el) =>
@@ -454,6 +642,7 @@ details .row {margin-top:10px}
       draw();
     }
     function draw() {
+      preview();
       const data = rows();
       summary.textContent =
         t('Resultados', 'Results') +

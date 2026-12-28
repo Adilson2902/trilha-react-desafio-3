@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simular pagamento · Testes</title>
+<style>
+  body { font: 16px/1.5 system-ui; margin: 32px auto; width: min(90%, 640px); }
+  output { display: block; padding: 1em; background: #f2f5fa; }
+  output[data-ok='true'] { color: #175039; background: #e8f5ec; }
+  output[data-ok='false'] { color: #913328; background: #ffebe8; }
+</style>
+<h1>Simular pagamento</h1>
+<output>Testando…</output>
+<plan-rateio-carrinho></plan-rateio-carrinho>
+<script src="../public/rateio-carrinho.js"></script>
+<script>
+  // Open this file in a browser. The test uses the real custom element, with
+  // no app server, database, external accounts or test dependencies.
+  const outcome = document.querySelector('output');
+  function check(ok, description) {
+    if (!ok) throw new Error(description);
+  }
+  function change(input, value) {
+    input.value = value;
+    input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input'));
+  }
+  try {
+    const root = document.querySelector('plan-rateio-carrinho').shadowRoot;
+    const get = selector => root.querySelector(selector);
+    const measures = [...root.querySelectorAll('.cols > section:last-child tbody tr')];
+    const target = measures.find(row => row.cells[0].textContent === 'Maior parcela prevista');
+    check(target?.cells[1].textContent.replace(/\s/g,' ') === 'R$ 339,91', 'R$ 339,91');
+    get('.explore').open = true;
+    const axis = get('.explore select');
+    const initial = axis.value;
+    const inputs = [...root.querySelectorAll('.fields input, .fields select')];
+    const snapshot = () => JSON.stringify(inputs.map(el => el.value));
+    for (let i = 0; i < inputs.length; i++) {
+      const before = snapshot();
+      change(axis, i);
+      const current = get('.explore tbody tr.different');
+      check(current && snapshot() === before, axis.options[i].text);
+      const choose = get('.explore tbody button');
+      const forecast = choose.closest('tr').cells[1].textContent;
+      choose.click();
+      check(snapshot() !== before && inputs[i].validity.valid, axis.options[i].text);
+      check(get('.explore tbody tr.different').cells[1].textContent === forecast, forecast);
+      get('.explore .settings > .row:last-child button').click();
+      check(snapshot() === before, axis.options[i].text);
+    }
+    change(axis, initial);
+    const amount = get('.fields input[type=number]');
+    const previous = amount.value;
+    change(amount, '');
+    check(get('.explore').hidden, 'Invalid input');
+    change(amount, previous);
+    check(!get('.explore').hidden, 'Valid input');
+    get('.explore').open = false;
+    outcome.dataset.ok = 'true';
+    outcome.textContent = 'Testes concluídos. Valor de referência, projeções, desfazer e validação conferidos.';
+  } catch (error) {
+    outcome.dataset.ok = 'false';
+    outcome.textContent = 'Falha. ' + error.message;
+    throw error;
+  }
+</script>
+</html>
